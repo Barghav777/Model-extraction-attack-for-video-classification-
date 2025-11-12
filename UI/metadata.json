@@ -1,0 +1,5 @@
+{
+  "name": "AI Model Extraction Attack Analyzer",
+  "description": "An interactive web application to simulate and visualize the results of a model extraction attack on video classification models. Upload a video to compare the predictions of original models against their extracted blackbox and greybox counterparts.",
+  "requestFramePermissions": []
+}

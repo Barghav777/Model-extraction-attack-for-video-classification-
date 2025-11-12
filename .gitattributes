@@ -1,2 +1,0 @@
-inter_iit_2_ui/* filter=lfs diff=lfs merge=lfs -text
-inter_iit_2_ui/** filter=lfs diff=lfs merge=lfs -text
