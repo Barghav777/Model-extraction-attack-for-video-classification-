@@ -117,3 +117,11 @@ npm run dev
 ```
 
 Once both servers are running, open `http://localhost:3000` in your browser to use the application.
+
+## 👥 Team
+
+- Barghav
+- Himanshu
+- Purusharth Gupta
+- Aman Nagar
+- Nitin Kumar Yadav
