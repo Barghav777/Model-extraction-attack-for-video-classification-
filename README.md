@@ -1,28 +1,99 @@
 # Model Extraction Attack for Video Classification
 
-A comprehensive implementation of model extraction attacks targeting video classification models using knowledge distillation and adversarial techniques.
+Implementation of efficient model extraction attacks on video classification models in black-box and grey-box settings, developed as part of Bosch's research challenge.
 
 ## 📋 Overview
 
-This repository contains an end-to-end implementation of model extraction attacks on video classification models. Model extraction (also known as model stealing) aims to create a surrogate model that replicates the functionality of a victim model by querying it and using the outputs to train a clone model.
+This project develops efficient strategies to extract video-based models with **99% fewer queries** compared to previous methods while achieving **superior extraction accuracy**.
 
-### Key Features
+### Target Models
 
-- **Black-box Attack Implementation**: Extract model knowledge using only API access
-- **Knowledge Distillation**: Train surrogate models using victim model predictions
-- **Video Generation**: Synthetic video generation for query optimization
-- **Multiple Architectures**: Support for various video classification models (ViViT, MoViNet, Swin Transformer)
-- **Data-free Extraction**: Techniques for extracting models without access to training data
+- **Video Swin-T Model** - Action Classification on Kinetics-400 dataset
+- **MoViNet-A2-Base Model** - Video Classification on Kinetics-600 dataset
+
+### Attack Settings
+
+- **Black-Box**: The attacker imitates the model using only input-output queries, with no insight into its data or architecture
+- **Grey-Box**: The attacker has limited internal knowledge (like partial data or model hints), enabling semi-supervised imitation for closer alignment
+
+## 🎯 Key Results
+
+Our approach outperforms the 2021 winning method in two critical areas:
+
+### Massive Query Efficiency (Over 99% reduction)
+- **Previous methods**: 1M - 4M queries
+- **Our method**: 4k - 33k queries
+- **Why?** We replaced query-intensive GANs with modern text-to-video models
+
+### Superior Extraction Accuracy
+- **Previous (Black-box)**: 0.84% Top-1
+- **Our method (Black-box)**: 4.48% Top-1
+- **Why?** Leveraged modern (post-2021) text-to-video models for higher-quality synthetic data
+
+**In short: Our method is faster, more cost-effective, and more accurate.**
+
+## 🔧 Technical Approach
+
+### Grey-Box Attack
+
+**Phase 1: Dataset Preparation**
+- Combine Kinetics (5% dataset) + UCF101
+- Query the victim model for labels
+- Create final training dataset
+
+**Phase 2: Training**
+- Extract spatial features using EfficientNet-B0
+- Extract temporal features using 2-layer GRU
+- Train with combined loss: `α * (Cross Entropy) + (1 - α) * KL Divergence`
+
+### Black-Box Attack
+
+**Dataset Generation**
+- Use ModelScope 1.7B text-to-video generator
+- Generate 2 prompts per class
+- Parameters: 16 frames, 25 steps, 8 FPS
+- Generate 100% synthetic video dataset:
+  - Swin-T: 800 videos
+  - MoViNet: 1200 videos
+
+**Data Augmentation**
+- Temporal augmentation
+- Photometric augmentations
+- Geometric augmentation
+- Gaussian noise
+
+**Final Dataset After Augmentation**
+- Swin-T: 4000 videos
+- MoViNet: 6000 videos
+
+**Phase 1: Initial Seeding**
+- Query victim on 100% of dataset
+- Train three seeded student models:
+  - (2+1)D CNN
+  - Mixed Conv CNN
+  - 3D CNN
+- Use 10% of dataset for initial training
+
+**Phase 2: Active Learning** (Uses 80% of query budget)
+- Start with unqueried data pool (90% of dataset)
+- Select candidate batch (5% of dataset)
+- Calculate uncertainty scores:
+  - Epistemic Uncertainty (E)
+  - Aleatoric Uncertainty (A)
+  - Composite Score = 0.5 * E + 0.5 * A
+- Choose top-k scores
+- Query victim and retrain student models
+- Loop until top-k scores exceed threshold
+
+**Phase 3: Adversarial Refinement**
+- Select confident samples
+- Generate adversarial examples using GEO-TRAP
+- Query victim model
+- If label flips, store in new dataset
+- Train final student models
+- Loop until query budget is exhausted
 
 ## 🚀 Installation
-
-### Prerequisites
-
-- Python 3.8+
-- PyTorch 1.10+
-- CUDA (for GPU acceleration)
-
-### Setup
 ```bash
 # Clone the repository
 git clone https://github.com/Barghav777/Model-extraction-attack-for-video-classification.git
@@ -30,234 +101,48 @@ cd Model-extraction-attack-for-video-classification
 
 # Install dependencies
 pip install -r requirements.txt
-
-# Or install from source
-pip install -e .
 ```
 
-## 📁 Project Structure
+## 📊 Architecture
+
+### Grey-Box Model Architecture
 ```
-.
-├── models/                 # Model architectures
-│   ├── teacher.py         # Victim model implementations
-│   └── student.py         # Surrogate model implementations
-├── attacks/               # Attack implementations
-│   ├── blackbox.py       # Black-box extraction
-│   └── greybox.py        # Grey-box extraction
-├── generators/            # Video generation modules
-│   └── generator.py      # Synthetic video generator
-├── train/                 # Training scripts
-│   └── train_loop.py     # Main training loop
-├── utils/                 # Utility functions
-├── config/                # Configuration files
-├── data/                  # Data loading and preprocessing
-└── main.py               # Main execution script
+Input Video → Spatial Features (EfficientNet-B0) → Temporal Features (2-layer GRU) → FC Classification Head → Predictions
 ```
 
-## 🎯 Usage
+### Black-Box Student Models
+- (2+1)D CNN
+- Mixed Conv CNN
+- 3D CNN
 
-### Basic Usage
-```python
-from attacks import ModelExtraction
-from models import VictimModel, SurrogateModel
+## 📚 References
 
-# Load victim model (teacher)
-victim = VictimModel.load('path/to/victim/model')
+1. Zhao, K., Li, L., Ding, K., Gong, N. Z., Zhao, Y., & Dong, Y. (2025). A Systematic Survey of Model Extraction Attacks and Defenses: State-of-the-Art and Perspectives.
 
-# Initialize surrogate model (student)
-surrogate = SurrogateModel(num_classes=400)
+2. Orekondy, T., Schiele, B., & Fritz, M. (2018). Knockoff Nets: Stealing Functionality of Black-Box Models.
 
-# Perform model extraction
-extractor = ModelExtraction(
-    victim=victim,
-    surrogate=surrogate,
-    query_budget=10000
-)
+3. Chandrasekaran, V., Chaudhuri, K., Jha, S., & Yan, S. Exploring Connections Between Active Learning and Model Extraction.
 
-# Train the surrogate model
-extractor.extract()
-```
+4. Pal, S., Gupta, Y., Shukla, A., Kanade, A., Shevade, S., & Ganapathy, V. (2020). ActiveThief: Model Extraction Using Active Learning and Unannotated Public Data.
 
-### Training from Command Line
-```bash
-# Black-box attack
-python main.py --mode blackbox \
-               --victim swin_transformer \
-               --surrogate resnet3d \
-               --dataset kinetics400 \
-               --queries 10000
+5. Somnath Sendhil Kumar, Yuvaraj Govindarajulu, Pavan Kulkarni, Manojkumar Parmar. VIDMoDEX: Interpretable and Efficient Black Box Model Extraction for High-Dimensional Spaces.
 
-# Grey-box attack with synthetic data
-python main.py --mode greybox \
-               --victim movinet \
-               --surrogate mobilenet3d \
-               --use-generator \
-               --epochs 50
-```
+## 👥 Team
 
-## 🔧 Configuration
-
-Edit `config/config.yaml` to customize:
-```yaml
-victim:
-  model: 'swin_transformer'
-  checkpoint: 'path/to/checkpoint.pth'
-
-surrogate:
-  model: 'resnet3d'
-  pretrained: true
-
-attack:
-  query_budget: 10000
-  batch_size: 32
-  loss_function: 'kl_divergence'
-
-data:
-  dataset: 'kinetics400'
-  num_classes: 400
-  video_length: 16
-```
-
-## 📊 Supported Models
-
-### Victim Models (Teacher)
-- Video Swin Transformer
-- ViViT (Video Vision Transformer)
-- MoViNet (Mobile Video Networks)
-- SlowFast Networks
-- I3D (Inflated 3D ConvNet)
-
-### Surrogate Models (Student)
-- ResNet3D
-- MobileNet3D
-- R(2+1)D
-- Custom lightweight architectures
-
-## 📈 Results
-
-Performance on Kinetics-400 dataset:
-
-| Attack Type | Queries | Accuracy | Fidelity |
-|------------|---------|----------|----------|
-| Black-box  | 10K     | 68.5%    | 92.3%    |
-| Black-box  | 50K     | 72.1%    | 95.7%    |
-| Grey-box   | 10K     | 71.3%    | 94.1%    |
-
-*Accuracy: Performance on true labels | Fidelity: Agreement with victim model*
-
-## 🔬 Methods
-
-### Knowledge Distillation
-The surrogate model learns by minimizing the difference between its output logits and the victim model's predictions:
-```
-L = α * L_KD(y_student, y_teacher) + (1-α) * L_CE(y_student, y_true)
-```
-
-### Query Optimization
-- Active learning strategies for efficient querying
-- Uncertainty-based sample selection
-- Diversity sampling to maximize coverage
-
-### Synthetic Data Generation
-- GAN-based video synthesis
-- Frame stacking with affine transformations
-- Temporal coherence enforcement
-
-## 📚 Datasets
-
-Supported datasets:
-- **Kinetics-400/600**: Large-scale video classification
-- **UCF-101**: Action recognition
-- **HMDB-51**: Human motion database
-- **Something-Something V2**: Temporal reasoning
-
-Download instructions and preprocessing scripts are provided in `data/README.md`.
-
-## ⚙️ Advanced Features
-
-### Custom Loss Functions
-```python
-from torch import nn
-
-class CustomKDLoss(nn.Module):
-    def __init__(self, temperature=3.0, alpha=0.7):
-        super().__init__()
-        self.temperature = temperature
-        self.alpha = alpha
-    
-    def forward(self, student_logits, teacher_logits, labels):
-        # Your custom loss implementation
-        pass
-```
-
-### Query Budget Management
-```python
-extractor = ModelExtraction(
-    victim=victim,
-    surrogate=surrogate,
-    query_budget=10000,
-    query_strategy='entropy'  # Options: 'random', 'entropy', 'margin'
-)
-```
-
-## 🛡️ Defense Mechanisms
-
-This repository also includes implementations of defense strategies:
-- Prediction poisoning
-- Output perturbation
-- API rate limiting simulation
-- Watermarking techniques
-
-## 📖 Citation
-
-If you use this code in your research, please cite:
-```bibtex
-@misc{model-extraction-video,
-  author = {Barghav777},
-  title = {Model Extraction Attack for Video Classification},
-  year = {2024},
-  publisher = {GitHub},
-  url = {https://github.com/Barghav777/Model-extraction-attack-for-video-classification}
-}
-```
+- **Purushartha Gupta**
+- **Himanshu**
+- **D Barghav**
+- **Nitin Kumar Yadav**
+- **Aman Nagar**
 
 ## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
 ## ⚠️ Ethical Considerations
 
 **Important**: This code is provided for research and educational purposes only. Model extraction attacks may violate terms of service of ML APIs and could be illegal in some jurisdictions. Users are responsible for ensuring their use complies with applicable laws and ethical guidelines.
 
-## 👥 Team
+## 📧 Contact
 
-- Barghav
-- Himanshu
-- Purushartha Gupta
-- Aman Nagar
-- Nitin Kumar Yadav
-
-## 🙏 Acknowledgments
-
-- Based on research in model extraction and knowledge distillation
-- Video models from timm and torchvision
-- Inspired by works on data-free model extraction
-- Special thanks to the open-source ML community
-
-## 📚 References
-
-1. [ViViT: A Video Vision Transformer](https://arxiv.org/abs/2103.15691)
-2. [MoViNets: Mobile Video Networks](https://arxiv.org/abs/2103.11511)
-3. [Swin Transformer](https://arxiv.org/abs/2103.14030)
-4. [Data-Free Model Extraction](https://arxiv.org/abs/2011.14779)
-5. [Stealing Machine Learning Models via Prediction APIs](https://arxiv.org/abs/1609.02943)
+For questions or collaboration opportunities, please open an issue in this repository.
